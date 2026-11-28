@@ -163,6 +163,11 @@ public struct TorrentioStream: Identifiable, Hashable, Sendable {
         return .other
     }
 
+    public var fileChoice: TorrentFileChoice? {
+        guard fileIdx != nil || filename != nil else { return nil }
+        return TorrentFileChoice(index: fileIdx, name: filename)
+    }
+
     public var isEpisodePack: Bool {
         guard let releaseName, releaseName != displayName else { return false }
         return !Self.hasEpisodeMarker(releaseName) && Self.hasEpisodeMarker(displayName)

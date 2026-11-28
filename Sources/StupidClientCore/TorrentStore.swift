@@ -4,9 +4,34 @@ import TorrentCore
 
 private enum TorrentStoreError: LocalizedError {
     case alreadyAdded
+    case fileNotFound(name: String?)
 
     var errorDescription: String? {
-        "This torrent has already been added."
+        switch self {
+        case .alreadyAdded: "This torrent has already been added."
+        case .fileNotFound(let name): "The torrent doesn't contain \(name.map { "“\($0)”" } ?? "the selected file")."
+        }
+    }
+}
+
+public struct TorrentFileChoice: Sendable, Equatable {
+    public let index: Int?
+    public let name: String?
+
+    public init(index: Int?, name: String?) {
+        self.index = index
+        self.name = name
+    }
+
+    func fileIndex(in metainfo: Metainfo) throws -> Int {
+        let files = metainfo.files
+        if let index, files.indices.contains(index), name == nil || files[index].name == name {
+            return index
+        }
+        if let name, let match = files.firstIndex(where: { $0.name == name }) {
+            return match
+        }
+        throw TorrentStoreError.fileNotFound(name: name)
     }
 }
 
@@ -26,6 +51,7 @@ struct TorrentRecord: Codable, Equatable {
     var addedAt: Date
     var isPaused = false
     var playbackPositions: [Int: Double] = [:]
+    var selectedFiles: Set<Int>?
 }
 
 @MainActor
@@ -191,7 +217,7 @@ public final class TorrentStore {
         !resolvingItems.isEmpty || items.contains { $0.status.state == .downloading }
     }
 
-    public func addMagnet(_ string: String) throws {
+    public func addMagnet(_ string: String, file: TorrentFileChoice? = nil) throws {
         let magnet = try MagnetLinkParser.parse(string.trimmingCharacters(in: .whitespacesAndNewlines))
         let id = magnet.infoHash.hexString
         guard !contains(infoHash: id) else { throw TorrentStoreError.alreadyAdded }
@@ -200,11 +226,13 @@ public final class TorrentStore {
         Task {
             do {
                 let result = try await MagnetBootstrapper.metainfoAndPeer(from: magnet)
+                let selectedFiles = try file.map { Set([try $0.fileIndex(in: result.metainfo)]) }
                 try await add(
                     metainfo: result.metainfo,
                     persist: true,
                     injectedPeer: result.metadataPeer,
-                    addedAt: addedAt
+                    addedAt: addedAt,
+                    selectedFiles: selectedFiles
                 )
                 resolvingItems.removeAll { $0.id == id }
             } catch {
@@ -251,6 +279,7 @@ public final class TorrentStore {
         persist: Bool,
         injectedPeer: PeerAddress? = nil,
         addedAt: Date = .now,
+        selectedFiles: Set<Int>? = nil,
         submitBackgroundTask: Bool = true
     ) async throws {
         let id = metainfo.infoHash.hexString
@@ -258,7 +287,7 @@ public final class TorrentStore {
         if persist {
             try metainfo.torrentData().write(to: torrentFileURL(id: id))
         }
-        let record = records[id] ?? TorrentRecord(addedAt: addedAt)
+        let record = records[id] ?? TorrentRecord(addedAt: addedAt, selectedFiles: selectedFiles)
         if records[id] == nil {
             records[id] = record
             saveRecords()
@@ -267,6 +296,7 @@ public final class TorrentStore {
         let torrent = Torrent(
             directory: directory,
             metainfo: metainfo,
+            selectedFiles: record.selectedFiles,
             enableDHT: dhtEnabled,
             startPaused: record.isPaused
         )

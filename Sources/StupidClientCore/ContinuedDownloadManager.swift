@@ -109,7 +109,7 @@ actor ContinuedDownloadManager {
         }
 
         activeTasks[identifier] = taskBox
-        let totalBytes = max(Int64(torrent.metainfo.totalLength), 1)
+        let totalBytes = max(torrent.initialStatus.selectedBytes, 1)
         taskBox.task.progress.totalUnitCount = totalBytes
 
         monitorTasks[identifier] = Task { [self] in
@@ -128,7 +128,7 @@ actor ContinuedDownloadManager {
             return
         }
 
-        let completedBytes = torrent.metainfo.verifiedByteCount(pieceCount: status.verifiedCount)
+        let completedBytes = status.verifiedSelectedBytes
         taskBox.task.progress.completedUnitCount = completedBytes
         let percent = Int(
             (Double(completedBytes) / Double(taskBox.task.progress.totalUnitCount)) * 100)

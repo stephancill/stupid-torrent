@@ -26,7 +26,7 @@ public func durationString(_ seconds: Double) -> String {
 
 public func remainingSeconds(_ status: TorrentStatus, metainfo: Metainfo) -> Double? {
     guard !status.isComplete, status.downloadRate > 0 else { return nil }
-    let remaining = Double(metainfo.totalLength) * (1 - status.progress)
+    let remaining = Double(status.selectedBytes - status.verifiedSelectedBytes)
     guard remaining > 0 else { return nil }
     return remaining / status.downloadRate
 }

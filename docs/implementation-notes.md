@@ -4,6 +4,32 @@ Running implementation log. Update **before every commit** with a concise entry 
 
 ## Unreleased
 
+### 2026-11-28 — Per-file selection: adding an episode downloads only that episode (phase 7)
+
+Picking an episode in Search added the whole torrent, so a season pack downloaded every episode.
+Per-file selection was in the v1 scope (`planning.md`) but never built.
+
+- Engine: `Torrent(selectedFiles:)` maps the files to a wanted-piece mask
+  (`Metainfo.pieces(coveringFiles:)`, boundary pieces included). `PiecePicker` only picks wanted
+  pieces sequentially; priority pieces (the streaming window) are still allowed, so playback can
+  reach outside the selection. The torrent is complete, stops interest and goes idle once the
+  wanted pieces are verified. `TorrentStatus` counts (`verifiedCount`/`pieceCount`) cover the
+  selection, and new `selectedBytes`/`verifiedSelectedBytes` drive ETA, the tracker `left` value
+  and the iOS continued-download progress. `nil` selection keeps the old whole-torrent behaviour.
+- Store: `addMagnet(_:file:)` takes a `TorrentFileChoice` (Torrentio's `fileIdx` and
+  `behaviorHints.filename`) and resolves it against the real file list once the metadata
+  arrives: the index if its name matches, else the file with that name, else it fails loudly
+  ("The torrent doesn't contain …") instead of downloading everything. The selection is saved in
+  the torrent's record (`selectedFiles`, optional, so older records decode as "all files") and
+  reapplied on restore.
+- UI: unselected files sort last, read "Not downloading" instead of their size, and are never
+  playable (a finished selection is idle, so a skipped file would never arrive).
+
+Verification: `swift test` 131 green (new: picker wanted mask and priority bypass, selection
+completion, an engine-to-engine download that fetches only the selected file's pieces and
+completes, file-choice resolution, selection persistence across relaunch). iOS, tvOS and macOS
+builds green.
+
 ### 2026-11-28 — Show in Files / Finder from the torrent detail menu
 
 - The iOS detail `…` menu has "Show in Files" (iPhone/iPad) or "Show in Finder" (iPhone app on a

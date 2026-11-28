@@ -79,6 +79,16 @@ public struct Metainfo: Sendable, Equatable {
         return offset..<(offset + files[index].length)
     }
 
+    public func pieces(coveringFiles fileIndices: Set<Int>) -> Bitfield {
+        var bits = Array(repeating: false, count: pieceCount)
+        for index in fileIndices where files.indices.contains(index) && files[index].length > 0 {
+            for piece in pieceRange(forByteRange: byteRange(ofFileAt: index)) {
+                bits[piece] = true
+            }
+        }
+        return Bitfield(bits: bits)
+    }
+
     public func pieceRange(forByteRange range: Range<Int>) -> Range<Int> {
         let first = range.lowerBound / pieceLength
         let last = (range.upperBound - 1) / pieceLength

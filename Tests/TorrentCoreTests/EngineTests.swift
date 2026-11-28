@@ -20,6 +20,36 @@ func syntheticTorrent(pieceLength: Int = 16, pieceCount: Int = 4) throws -> (Met
     return (metainfo, fileData)
 }
 
+extension Result {
+    var isFailure: Bool {
+        if case .failure = self { return true }
+        return false
+    }
+}
+
+func syntheticMultiFileTorrent(pieceLength: Int, piecesPerFile: [Int]) throws -> (Metainfo, [Data]) {
+    var offset = 0
+    let files: [Data] = piecesPerFile.map { count in
+        let data = Data((0..<(count * pieceLength)).map { UInt8((offset + $0) % 251) })
+        offset += data.count
+        return data
+    }
+    let all = files.reduce(Data(), +)
+    let pieces = stride(from: 0, to: all.count, by: pieceLength).map { all[$0..<min($0 + pieceLength, all.count)] }
+    let info: [String: BValue] = [
+        "name": .string(Data("pack".utf8)),
+        "piece length": .int(pieceLength),
+        "files": .list(files.enumerated().map { index, data in
+            .dictionary([
+                "length": .int(data.count),
+                "path": .list([.string(Data("episode\(index + 1).mkv".utf8))]),
+            ])
+        }),
+        "pieces": .string(pieces.reduce(Data()) { $0 + Data(Insecure.SHA1.hash(data: $1)) }),
+    ]
+    return (try Metainfo(infoDict: Bencode.encode(.dictionary(info)), trackers: []), files)
+}
+
 @Suite struct BlockSchedulerTests {
     private let blockSize = PeerMessage.blockSize
     private let alice = UUID()
@@ -232,6 +262,50 @@ func syntheticTorrent(pieceLength: Int = 16, pieceCount: Int = 4) throws -> (Met
             uploaded = await seeder.statusBroadcast.value.uploadedBytes
         }
         #expect(uploaded >= Int64(2 * pieceLength))
+        await seeder.stop()
+    }
+
+    @Test func selectedFileDownloadsOnlyItsPiecesAndCompletes() async throws {
+        let pieceLength = 2 * PeerMessage.blockSize
+        let (metainfo, files) = try syntheticMultiFileTorrent(pieceLength: pieceLength, piecesPerFile: [2, 2, 1])
+        let seederDir = try tempDir()
+        let leecherDir = try tempDir()
+        defer {
+            try? FileManager.default.removeItem(at: seederDir)
+            try? FileManager.default.removeItem(at: leecherDir)
+        }
+        for (index, data) in files.enumerated() {
+            try data.write(to: seederDir.appendingPathComponent("episode\(index + 1).mkv"))
+        }
+        var sidecar = Data()
+        sidecar.appendUInt32BE(UInt32(metainfo.pieceCount))
+        sidecar.append(Bitfield(bits: [true, true, true, true, false]).data())
+        try sidecar.write(to: Storage.sidecarURL(directory: seederDir, infoHash: metainfo.infoHash))
+
+        let seeder = Torrent(directory: seederDir, metainfo: metainfo, enableDHT: false)
+        let seederRun = Task { await seeder.run() }
+        defer { seederRun.cancel() }
+        let port = try await waitForListenPort(seeder)
+
+        let leecher = Torrent(directory: leecherDir, metainfo: metainfo, selectedFiles: [1], enableDHT: false)
+        #expect(leecher.initialStatus.pieceCount == 2)
+        #expect(leecher.initialStatus.selectedBytes == Int64(2 * pieceLength))
+        await leecher.addPeer(host: "127.0.0.1", port: port)
+        let leecherRun = Task { await leecher.run() }
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(15))
+            await leecher.stop()
+        }
+        await leecherRun.value
+        watchdog.cancel()
+        #expect(await watchdog.result.isFailure, "leecher did not finish its selection within 15 s")
+
+        let result = try await PieceVerifier.verify(metainfo: metainfo, directory: leecherDir)
+        #expect(result.ok == [2, 3])
+        let status = await leecher.statusBroadcast.value
+        #expect(status.state == .complete)
+        #expect(status.progress == 1)
+        #expect(status.verifiedSelectedBytes == status.selectedBytes)
         await seeder.stop()
     }
 }

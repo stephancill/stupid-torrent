@@ -24,8 +24,12 @@ public final class TorrentItem: Identifiable, Hashable {
         self.torrent = torrent
         id = metainfo.infoHash.hexString
         self.addedAt = addedAt
-        fileIndicesBySize = metainfo.files.indices.sorted {
-            metainfo.files[$0].length > metainfo.files[$1].length
+        let selected = torrent.selectedFiles
+        fileIndicesBySize = metainfo.files.indices.sorted { lhs, rhs in
+            let lhsSelected = selected?.contains(lhs) ?? true
+            let rhsSelected = selected?.contains(rhs) ?? true
+            if lhsSelected != rhsSelected { return lhsSelected }
+            return metainfo.files[lhs].length > metainfo.files[rhs].length
         }
         let status = torrent.initialStatus
         self.status = status
@@ -37,7 +41,12 @@ public final class TorrentItem: Identifiable, Hashable {
 
     public nonisolated var name: String { metainfo.displayName }
 
+    public nonisolated func isSelected(fileIndex: Int) -> Bool {
+        torrent.selectedFiles?.contains(fileIndex) ?? true
+    }
+
     public func isPlaybackAvailable(fileIndex: Int) -> Bool {
+        guard isSelected(fileIndex: fileIndex) else { return false }
         let name = metainfo.files[fileIndex].name
         guard Torrent.isPlayable(fileNamed: name) else { return false }
         guard Self.needsAvailabilityProbe(fileNamed: name) else { return true }

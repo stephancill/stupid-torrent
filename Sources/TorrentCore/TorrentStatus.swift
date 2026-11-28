@@ -18,6 +18,8 @@ public struct TorrentStatus: Sendable, Equatable {
     public let uploadRate: Double
     public let downloadedBytes: Int64
     public let uploadedBytes: Int64
+    public let selectedBytes: Int64
+    public let verifiedSelectedBytes: Int64
 
     public init(
         name: String,
@@ -30,7 +32,9 @@ public struct TorrentStatus: Sendable, Equatable {
         downloadRate: Double,
         uploadRate: Double,
         downloadedBytes: Int64,
-        uploadedBytes: Int64
+        uploadedBytes: Int64,
+        selectedBytes: Int64,
+        verifiedSelectedBytes: Int64
     ) {
         self.name = name
         self.infoHash = infoHash
@@ -43,6 +47,8 @@ public struct TorrentStatus: Sendable, Equatable {
         self.uploadRate = uploadRate
         self.downloadedBytes = downloadedBytes
         self.uploadedBytes = uploadedBytes
+        self.selectedBytes = selectedBytes
+        self.verifiedSelectedBytes = verifiedSelectedBytes
     }
 
     public var progress: Double {

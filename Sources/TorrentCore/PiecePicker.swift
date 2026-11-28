@@ -5,13 +5,27 @@ public struct PiecePicker: Sendable {
     public var requested: Bitfield
     public var priority: [Int: Int] = [:]
     public var cursor = 0
+    public let wanted: Bitfield?
 
-    public init(verified: Bitfield) {
+    public init(verified: Bitfield, wanted: Bitfield? = nil) {
         self.verified = verified
+        self.wanted = wanted
         requested = Bitfield(count: verified.count)
     }
 
     public var pieceCount: Int { verified.count }
+
+    public var wantedCount: Int { wanted?.setCount ?? pieceCount }
+
+    public var wantedVerifiedIndices: [Int] {
+        guard let wanted else { return verified.setIndices }
+        return wanted.setIndices.filter { verified[$0] }
+    }
+
+    public var isSelectionComplete: Bool {
+        guard let wanted else { return verified.allSet }
+        return wanted.setIndices.allSatisfy { verified[$0] }
+    }
 
     public mutating func nextPiece() -> Int? {
         nextPiece(available: { _ in true })
@@ -20,13 +34,13 @@ public struct PiecePicker: Sendable {
     public mutating func nextPiece(available: (Int) -> Bool) -> Int? {
         guard pieceCount > 0 else { return nil }
         let prioritized = priority.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-        for (piece, _) in prioritized where isWanted(piece) && available(piece) {
+        for (piece, _) in prioritized where needsDownload(piece) && available(piece) {
             cursor = (piece + 1) % pieceCount
             return piece
         }
         for offset in 0..<pieceCount {
             let index = (cursor + offset) % pieceCount
-            if isWanted(index) && available(index) {
+            if needsDownload(index) && wanted?[index] != false && available(index) {
                 cursor = (index + 1) % pieceCount
                 return index
             }
@@ -60,7 +74,7 @@ public struct PiecePicker: Sendable {
         requested[piece] = false
     }
 
-    private func isWanted(_ piece: Int) -> Bool {
+    private func needsDownload(_ piece: Int) -> Bool {
         !verified[piece] && !requested[piece]
     }
 }

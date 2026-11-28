@@ -44,8 +44,11 @@ public actor Torrent {
     nonisolated public let metainfo: Metainfo
     nonisolated public let statusBroadcast: StatusBroadcast<TorrentStatus>
     nonisolated public let initialStatus: TorrentStatus
+    nonisolated public let selectedFiles: Set<Int>?
 
     private let directory: URL
+    private let wantedPieces: Bitfield?
+    private let selectedBytes: Int64
     let storage: Storage
     private let peerID = PeerID.generate()
     private let stopAfterBytes: Int64?
@@ -87,34 +90,52 @@ public actor Torrent {
     private var lastSeeders = 0
     private var lastPublishedStatus: TorrentStatus?
 
-    public init(directory: URL, metainfo: Metainfo, stopAfterBytes: Int64? = nil, enableDHT: Bool = true, startPaused: Bool = false) {
+    public init(
+        directory: URL,
+        metainfo: Metainfo,
+        selectedFiles: Set<Int>? = nil,
+        stopAfterBytes: Int64? = nil,
+        enableDHT: Bool = true,
+        startPaused: Bool = false
+    ) {
         self.directory = directory
         self.metainfo = metainfo
+        self.selectedFiles = selectedFiles
+        let wanted = selectedFiles.map { metainfo.pieces(coveringFiles: $0) }
+        self.wantedPieces = wanted
+        self.selectedBytes = Self.byteCount(metainfo: metainfo, pieces: wanted?.setIndices ?? Array(0..<metainfo.pieceCount))
         self.stopAfterBytes = stopAfterBytes
         self.enableDHT = enableDHT && !metainfo.isPrivate
         self.isPaused = startPaused
         self.storage = Storage(directory: directory, metainfo: metainfo)
-        self.scheduler = BlockScheduler(metainfo: metainfo, verified: Bitfield(count: metainfo.pieceCount))
+        self.scheduler = BlockScheduler(metainfo: metainfo, verified: Bitfield(count: metainfo.pieceCount), wanted: wanted)
         self.trackerClients = metainfo.flattenedTrackers.compactMap { try? TrackerClientFactory.makeClient(for: $0) }
-        let restored = Storage.loadVerified(directory: directory, metainfo: metainfo)
+        let restored = PiecePicker(verified: Storage.loadVerified(directory: directory, metainfo: metainfo), wanted: wanted)
+        let restoredVerified = restored.wantedVerifiedIndices
         let status = TorrentStatus(
             name: metainfo.displayName,
             infoHash: metainfo.infoHash,
-            state: restored.allSet ? .complete : .downloading,
-            verifiedCount: restored.setCount,
-            pieceCount: metainfo.pieceCount,
+            state: restored.isSelectionComplete ? .complete : .downloading,
+            verifiedCount: restoredVerified.count,
+            pieceCount: restored.wantedCount,
             peers: 0,
             seeds: 0,
             downloadRate: 0,
             uploadRate: 0,
             downloadedBytes: 0,
-            uploadedBytes: 0
+            uploadedBytes: 0,
+            selectedBytes: selectedBytes,
+            verifiedSelectedBytes: Self.byteCount(metainfo: metainfo, pieces: restoredVerified)
         )
         self.initialStatus = status
         self.statusBroadcast = StatusBroadcast(status)
     }
 
     public var verifiedCount: Int { scheduler.picker.verified.setCount }
+
+    private static func byteCount(metainfo: Metainfo, pieces: [Int]) -> Int64 {
+        pieces.reduce(Int64(0)) { $0 + Int64(metainfo.length(ofPiece: $1)) }
+    }
 
     public var running: Bool { isRunning }
 
@@ -199,7 +220,7 @@ public actor Torrent {
 
     private var downloadFinished: Bool {
         let verified = scheduler.picker.verified
-        if verified.allSet { return true }
+        if scheduler.picker.isSelectionComplete { return true }
         guard let stopAfterBytes else { return false }
         return metainfo.verifiedByteCount(pieceCount: verified.setCount) >= stopAfterBytes
     }
@@ -233,7 +254,7 @@ public actor Torrent {
             TorrentLog.log("storage prepare failed for \(metainfo.name): \(error)")
         }
         let restored = Storage.loadVerified(directory: directory, metainfo: metainfo)
-        scheduler = BlockScheduler(metainfo: metainfo, verified: restored)
+        scheduler = BlockScheduler(metainfo: metainfo, verified: restored, wanted: wantedPieces)
         resumeLoaded = true
         var stale: [Int] = []
         for piece in restored.setIndices {
@@ -432,7 +453,7 @@ public actor Torrent {
         if verified.setCount > 0 {
             link.send(.bitfield(verified.data()))
         }
-        if !verified.allSet {
+        if !scheduler.picker.isSelectionComplete {
             link.send(.interested)
         }
         await publishStatus()
@@ -602,7 +623,7 @@ public actor Torrent {
     }
 
     private func announceAll(event: AnnounceEvent) async -> Int {
-        let left = Int64(metainfo.totalLength) - metainfo.verifiedByteCount(pieceCount: scheduler.picker.verified.setCount)
+        let left = selectedBytes - Self.byteCount(metainfo: metainfo, pieces: scheduler.picker.wantedVerifiedIndices)
         let request = AnnounceRequest(
             infoHash: metainfo.infoHash,
             peerID: peerID,
@@ -688,23 +709,26 @@ public actor Torrent {
     private func publishStatus() async {
         let state: TorrentStatus.State = if isPaused {
             .paused
-        } else if scheduler.picker.verified.allSet {
+        } else if scheduler.picker.isSelectionComplete {
             .complete
         } else {
             .downloading
         }
+        let verifiedPieces = scheduler.picker.wantedVerifiedIndices
         let status = TorrentStatus(
             name: metainfo.displayName,
             infoHash: metainfo.infoHash,
             state: state,
-            verifiedCount: scheduler.picker.verified.setCount,
-            pieceCount: metainfo.pieceCount,
+            verifiedCount: verifiedPieces.count,
+            pieceCount: scheduler.picker.wantedCount,
             peers: links.count,
             seeds: lastSeeders,
             downloadRate: downloadRate,
             uploadRate: uploadRate,
             downloadedBytes: downloadedBytes,
-            uploadedBytes: uploadedBytes
+            uploadedBytes: uploadedBytes,
+            selectedBytes: selectedBytes,
+            verifiedSelectedBytes: Self.byteCount(metainfo: metainfo, pieces: verifiedPieces)
         )
         guard status != lastPublishedStatus else { return }
         lastPublishedStatus = status

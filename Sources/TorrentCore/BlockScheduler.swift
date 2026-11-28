@@ -30,9 +30,9 @@ struct BlockScheduler {
     private(set) var inFlight: [UUID: Set<BlockKey>] = [:]
     private(set) var failures: [Int: Int] = [:]
 
-    init(metainfo: Metainfo, verified: Bitfield) {
+    init(metainfo: Metainfo, verified: Bitfield, wanted: Bitfield? = nil) {
         self.metainfo = metainfo
-        picker = PiecePicker(verified: verified)
+        picker = PiecePicker(verified: verified, wanted: wanted)
     }
 
     func inFlightCount(for peer: UUID) -> Int {

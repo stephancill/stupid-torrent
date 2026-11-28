@@ -81,6 +81,28 @@ struct TorrentStorePersistenceTests {
         store.remove(store.items[0])
     }
 
+    @Test func fileSelectionPersistsAcrossRelaunch() async throws {
+        let documents = try makeDocuments()
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let metainfo = try trackerlessMetainfo()
+        let store = TorrentStore(documentsURL: documents, dhtEnabled: false, defaults: defaults)
+        try await store.add(metainfo: metainfo, persist: true, selectedFiles: [1], submitBackgroundTask: false)
+        let item = store.items[0]
+        #expect(item.torrent.selectedFiles == [1])
+        #expect(item.isSelected(fileIndex: 1))
+        #expect(!item.isSelected(fileIndex: 0))
+        #expect(!item.isPlaybackAvailable(fileIndex: 0))
+        #expect(item.fileIndicesBySize.first == 1)
+        item.stop()
+
+        let restored = await restoredStore(documents: documents, defaults: defaults)
+        #expect(restored.items.first?.torrent.selectedFiles == [1])
+        restored.items.forEach { $0.stop() }
+    }
+
     @Test func recordsPersistAcrossRelaunch() async throws {
         let documents = try makeDocuments()
         defer { try? FileManager.default.removeItem(at: documents) }

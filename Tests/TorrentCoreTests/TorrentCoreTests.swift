@@ -172,6 +172,35 @@ extension Data {
 }
 
 @Suite struct PiecePickerTests {
+    @Test func wantedMaskLimitsSequentialPicksButNotPriority() {
+        var picker = PiecePicker(
+            verified: Bitfield(count: 6),
+            wanted: Bitfield(bits: [false, false, true, true, false, false])
+        )
+        #expect(picker.nextPiece() == 2)
+        picker.markRequested(2)
+        #expect(picker.nextPiece() == 3)
+        picker.markRequested(3)
+        #expect(picker.nextPiece() == nil)
+        picker.setPriority(5, level: 10)
+        #expect(picker.nextPiece() == 5)
+    }
+
+    @Test func selectionCompletesWhenWantedPiecesAreVerified() {
+        var picker = PiecePicker(
+            verified: Bitfield(count: 4),
+            wanted: Bitfield(bits: [false, true, true, false])
+        )
+        #expect(picker.wantedCount == 2)
+        #expect(!picker.isSelectionComplete)
+        picker.markVerified(0)
+        picker.markVerified(1)
+        #expect(picker.wantedVerifiedIndices == [1])
+        picker.markVerified(2)
+        #expect(picker.isSelectionComplete)
+        #expect(!picker.verified.allSet)
+    }
+
     @Test func walksPiecesInOrder() {
         var picker = PiecePicker(verified: Bitfield(bits: [false, false, false, false, false]))
         #expect(picker.nextPiece() == 0)

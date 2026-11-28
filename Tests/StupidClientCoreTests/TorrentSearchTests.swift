@@ -3,6 +3,36 @@ import Testing
 import TorrentCore
 @testable import StupidClientCore
 
+@Suite struct TorrentFileChoiceTests {
+    private func metainfo(fileNames: [String]) throws -> Metainfo {
+        var info = "d5:filesl"
+        for name in fileNames {
+            info += "d6:lengthi10e4:pathl\(name.utf8.count):\(name)ee"
+        }
+        let pieces = String(repeating: "a", count: 20)
+        info += "e4:name4:pack12:piece lengthi16384e6:pieces20:\(pieces)e"
+        return try Metainfo(infoDict: Data(info.utf8), trackers: [])
+    }
+
+    @Test func usesTheIndexWhenTheNameMatches() throws {
+        let metainfo = try metainfo(fileNames: ["e1.mkv", "e2.mkv"])
+        #expect(try TorrentFileChoice(index: 1, name: "e2.mkv").fileIndex(in: metainfo) == 1)
+        #expect(try TorrentFileChoice(index: 0, name: nil).fileIndex(in: metainfo) == 0)
+    }
+
+    @Test func fallsBackToTheNameWhenTheIndexDisagrees() throws {
+        let metainfo = try metainfo(fileNames: ["e1.mkv", "e2.mkv"])
+        #expect(try TorrentFileChoice(index: 0, name: "e2.mkv").fileIndex(in: metainfo) == 1)
+        #expect(try TorrentFileChoice(index: 7, name: "e1.mkv").fileIndex(in: metainfo) == 0)
+    }
+
+    @Test func failsWhenTheFileIsMissing() throws {
+        let metainfo = try metainfo(fileNames: ["e1.mkv"])
+        #expect(throws: (any Error).self) { try TorrentFileChoice(index: 3, name: "other.mkv").fileIndex(in: metainfo) }
+        #expect(throws: (any Error).self) { try TorrentFileChoice(index: 3, name: nil).fileIndex(in: metainfo) }
+    }
+}
+
 struct TorrentSearchTests {
     private static let torrentioJSON = #"""
     {"streams":[

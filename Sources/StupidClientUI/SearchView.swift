@@ -503,7 +503,7 @@ private struct TorrentStreamsView: View {
 
     private func add(_ stream: TorrentioStream) {
         do {
-            try store.addMagnet(stream.magnetLink())
+            try store.addMagnet(stream.magnetLink(), file: stream.fileChoice)
             addedCount += 1
         } catch {
             addError = error.localizedDescription

@@ -365,7 +365,7 @@ struct TorrentDetailView: View {
                             Text(file.name)
                                 .lineLimit(1)
                             Spacer()
-                            Text(byteString(Double(file.length)))
+                            Text(item.isSelected(fileIndex: index) ? byteString(Double(file.length)) : "Not downloading")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
