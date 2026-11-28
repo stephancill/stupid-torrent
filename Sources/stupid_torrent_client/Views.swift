@@ -391,6 +391,7 @@ private struct TorrentDetailMenu: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var pendingDelete: TorrentItem?
+    @State private var showFolderError: String?
 
     var body: some View {
         Menu {
@@ -406,6 +407,16 @@ private struct TorrentDetailMenu: View {
             } label: {
                 Label("Copy Magnet", systemImage: "link")
             }
+            #if os(iOS)
+            Button {
+                showFolder()
+            } label: {
+                Label(
+                    ProcessInfo.processInfo.isiOSAppOnMac ? "Show in Finder" : "Show in Files",
+                    systemImage: "folder"
+                )
+            }
+            #endif
             Divider()
             Button(role: .destructive) {
                 pendingDelete = item
@@ -419,7 +430,30 @@ private struct TorrentDetailMenu: View {
             store.remove(item)
             dismiss()
         }
+        .errorAlert("Could Not Open Folder", message: $showFolderError)
     }
+
+    #if os(iOS)
+    private func showFolder() {
+        let folder: URL
+        do {
+            folder = try store.folderURL(for: item)
+        } catch {
+            showFolderError = error.localizedDescription
+            return
+        }
+        let target = ProcessInfo.processInfo.isiOSAppOnMac
+            ? folder
+            : URL(string: "shareddocuments://" + folder.path(percentEncoded: true))
+        guard let target else {
+            showFolderError = "The folder path could not be turned into a link."
+            return
+        }
+        UIApplication.shared.open(target) { opened in
+            if !opened { showFolderError = "The system could not open \(folder.lastPathComponent)." }
+        }
+    }
+    #endif
 
     private func copyMagnet() {
         copyToClipboard(MagnetLink.build(

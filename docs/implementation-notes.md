@@ -4,6 +4,19 @@ Running implementation log. Update **before every commit** with a concise entry 
 
 ## Unreleased
 
+### 2026-11-28 — Show in Files / Finder from the torrent detail menu
+
+- The iOS detail `…` menu has "Show in Files" (iPhone/iPad) or "Show in Finder" (iPhone app on a
+  Mac). `TorrentStore.folderURL(for:)` returns the torrent's download folder, creating it if no
+  data has been written yet. iOS opens `shareddocuments://<path>`, which the Files app resolves
+  because Documents is shared (`UIFileSharingEnabled`, `LSSupportsOpeningDocumentsInPlace`); on a
+  Mac it opens the folder's file URL. A failed open shows "Could Not Open Folder" instead of
+  doing nothing.
+
+Verification: on an iPhone simulator the menu item opened Files at the torrent's folder (the
+very first open on a fresh simulator showed Recents instead, before Files had run once). The Mac
+path is built and installed but not yet confirmed by clicking.
+
 ### 2026-11-24 — Used and available storage on the Torrents screen
 
 - `TorrentStore.usedStorageBytes()` sums the allocated size of every file under `downloads/` and

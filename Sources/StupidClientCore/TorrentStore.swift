@@ -230,6 +230,12 @@ public final class TorrentStore {
         }
     }
 
+    public func folderURL(for item: TorrentItem) throws -> URL {
+        let directory = torrentDirectory(for: item.metainfo)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
     private func torrentDirectory(for metainfo: Metainfo) -> URL {
         let name = metainfo.displayName.replacingOccurrences(of: "/", with: "-")
         let prefix = metainfo.infoHash.hexString.prefix(8)
