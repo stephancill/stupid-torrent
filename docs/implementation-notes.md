@@ -4,6 +4,18 @@ Running implementation log. Update **before every commit** with a concise entry 
 
 ## Unreleased
 
+### 2026-11-28 — Fix: Apple TV torrent detail could not scroll or reach Delete
+
+- tvOS only scrolls by moving focus, and the detail screen had nothing focusable above the
+  actions: file rows were disabled buttons until playable and the status rows were plain
+  `LabeledContent`. With every file unplayable (a partial HEVC season pack) focus stayed on the
+  tab bar, so the list could not scroll to Delete. File rows are now always focusable buttons that
+  do nothing and render secondary until playable, and the status rows are `.focusable()`.
+- The TV library rows have a long-press context menu with Delete Torrent (same confirmation
+  alert), so deleting never depends on reaching the detail screen.
+
+Verification: tvOS build green; installed on the Apple TV.
+
 ### 2026-11-28 — Per-file selection: adding an episode downloads only that episode (phase 7)
 
 Picking an episode in Search added the whole torrent, so a season pack downloaded every episode.

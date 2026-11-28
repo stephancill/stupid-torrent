@@ -56,6 +56,7 @@ enum TVTab: Hashable {
 struct TVLibraryView: View {
     let store: TorrentStore
     @Binding var showAdd: Bool
+    @State private var pendingDelete: TorrentItem?
 
     private var downloadingItems: [TorrentItem] { store.items.filter { !$0.isComplete } }
     private var completedItems: [TorrentItem] { store.items.filter { $0.isComplete } }
@@ -71,6 +72,22 @@ struct TVLibraryView: View {
                     try store.addMagnet(magnet)
                 }
             }
+            .deleteTorrentAlert(item: $pendingDelete) { item in
+                store.remove(item)
+            }
+    }
+
+    private func row(_ item: TorrentItem) -> some View {
+        NavigationLink(value: item) {
+            TVTorrentRow(item: item)
+        }
+        .contextMenu {
+            Button(role: .destructive) {
+                pendingDelete = item
+            } label: {
+                Label("Delete Torrent", systemImage: "trash")
+            }
+        }
     }
 
     @ViewBuilder
@@ -105,18 +122,14 @@ struct TVLibraryView: View {
                             }
                         }
                         ForEach(downloadingItems) { item in
-                            NavigationLink(value: item) {
-                                TVTorrentRow(item: item)
-                            }
+                            row(item)
                         }
                     }
                 }
                 if !completedItems.isEmpty {
                     Section("Completed") {
                         ForEach(completedItems) { item in
-                            NavigationLink(value: item) {
-                                TVTorrentRow(item: item)
-                            }
+                            row(item)
                         }
                     }
                 }
@@ -247,7 +260,9 @@ struct TVTorrentDetailView: View {
             Section {
                 ForEach(item.fileIndicesBySize, id: \.self) { index in
                     let file = item.metainfo.files[index]
+                    let isAvailable = item.isPlaybackAvailable(fileIndex: index)
                     Button {
+                        guard isAvailable else { return }
                         store.play(item: item, fileIndex: index)
                     } label: {
                         HStack {
@@ -256,11 +271,11 @@ struct TVTorrentDetailView: View {
                             }
                             Text(file.name).lineLimit(1)
                             Spacer()
-                            Text(byteString(Double(file.length)))
+                            Text(item.isSelected(fileIndex: index) ? byteString(Double(file.length)) : "Not downloading")
                                 .foregroundStyle(.secondary)
                         }
+                        .foregroundStyle(isAvailable ? .primary : .secondary)
                     }
-                    .disabled(!item.isPlaybackAvailable(fileIndex: index))
                     .task {
                         item.preparePlaybackAvailability(fileIndex: index)
                     }
@@ -273,13 +288,18 @@ struct TVTorrentDetailView: View {
                 let status = item.status
                 Section("Status") {
                     LabeledContent("State", value: stateDescription(status.state))
+                        .focusable()
                     LabeledContent("Progress", value: percentString(status.progress))
+                        .focusable()
                     if !item.isPaused {
                         LabeledContent("Download", value: byteRateString(status.downloadRate))
+                            .focusable()
                         LabeledContent("Peers", value: "\(status.peers) (\(status.seeds) seeds)")
+                            .focusable()
                         LabeledContent(
                             "ETA",
                             value: remainingSeconds(status, metainfo: item.metainfo).map(durationString) ?? "-")
+                            .focusable()
                     }
                 }
             }
