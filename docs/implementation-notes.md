@@ -4,6 +4,15 @@ Running implementation log. Update **before every commit** with a concise entry 
 
 ## Unreleased
 
+### 2026-11-28 — New app icon
+
+- New hand-drawn download-arrow artwork for the iOS and tvOS apps. The 1000×1000 source is
+  flattened onto white without alpha (App Store icons must be opaque), scaled to 1024×1024 with
+  Lanczos, and every size in `Resources/AppIcon.appiconset` and `Assets.xcassets/AppIcon.appiconset`
+  is regenerated from that master; `TV/Resources/AppIcon.png` is the 1024 master.
+
+Verification: the icon shows on an iPhone simulator home screen; installed on the Apple TV.
+
 ### 2026-11-28 — Fix: Apple TV torrent detail could not scroll or reach Delete
 
 - tvOS only scrolls by moving focus, and the detail screen had nothing focusable above the
