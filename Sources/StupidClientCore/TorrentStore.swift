@@ -93,6 +93,42 @@ public final class TorrentStore {
         saveRecords()
     }
 
+    public func usedStorageBytes() throws -> Int64 {
+        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]
+        var total: Int64 = 0
+        for directory in [downloadsURL, torrentsURL] where FileManager.default.fileExists(atPath: directory.path) {
+            var enumerationError: Error?
+            let enumerator = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: Array(keys),
+                errorHandler: { _, error in
+                    enumerationError = error
+                    return false
+                }
+            )
+            while let url = enumerator?.nextObject() as? URL {
+                let values = try url.resourceValues(forKeys: keys)
+                guard values.isRegularFile == true else { continue }
+                guard let size = values.totalFileAllocatedSize else { throw CocoaError(.fileReadUnknown) }
+                total += Int64(size)
+            }
+            if let enumerationError { throw enumerationError }
+        }
+        return total
+    }
+
+    public func availableStorageBytes() throws -> Int64 {
+        #if os(tvOS)
+        let values = try downloadsURL.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+        guard let bytes = values.volumeAvailableCapacity else { throw CocoaError(.fileReadUnknown) }
+        return Int64(bytes)
+        #else
+        let values = try downloadsURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        guard let bytes = values.volumeAvailableCapacityForImportantUsage else { throw CocoaError(.fileReadUnknown) }
+        return bytes
+        #endif
+    }
+
     public func restore() {
         guard items.isEmpty, !isRestoring else { return }
         isRestoring = true

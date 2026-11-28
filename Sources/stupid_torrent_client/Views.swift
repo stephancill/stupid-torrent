@@ -164,6 +164,10 @@ struct TorrentLibraryView: View {
                     .listStyle(.sidebar)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                AvailableStorageText(store: store)
+                    .padding(.vertical, 8)
+            }
             .navigationDestination(for: TorrentItem.self) { item in
                 TorrentDetailView(item: item, store: store)
             }

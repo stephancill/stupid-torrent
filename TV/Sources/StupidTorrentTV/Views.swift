@@ -62,6 +62,10 @@ struct TVLibraryView: View {
 
     var body: some View {
         content
+            .safeAreaInset(edge: .bottom) {
+                AvailableStorageText(store: store)
+                    .padding(.vertical, 16)
+            }
             .navigationDestination(isPresented: $showAdd) {
                 TVAddTorrentView { magnet in
                     try store.addMagnet(magnet)

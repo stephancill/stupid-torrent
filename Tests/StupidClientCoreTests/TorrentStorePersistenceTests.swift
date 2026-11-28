@@ -39,6 +39,33 @@ struct TorrentStorePersistenceTests {
         return store
     }
 
+    @Test func reportsAvailableStorageForDownloadsVolume() throws {
+        let documents = try makeDocuments()
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = TorrentStore(documentsURL: documents, dhtEnabled: false, defaults: defaults)
+
+        #expect(try store.availableStorageBytes() > 0)
+    }
+
+    @Test func reportsUsedStorageOfDownloadsAndTorrentFiles() throws {
+        let documents = try makeDocuments()
+        defer { try? FileManager.default.removeItem(at: documents) }
+        let (defaults, suiteName) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = TorrentStore(documentsURL: documents, dhtEnabled: false, defaults: defaults)
+        let empty = try store.usedStorageBytes()
+
+        let folder = store.downloadsURL.appendingPathComponent("show", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 1_000_000).write(to: folder.appendingPathComponent("episode.mkv"))
+        try FileManager.default.createDirectory(at: torrentsDirectory(in: documents), withIntermediateDirectories: true)
+        try Data(repeating: 2, count: 10_000).write(to: torrentsDirectory(in: documents).appendingPathComponent("a.torrent"))
+
+        #expect(try store.usedStorageBytes() - empty >= 1_010_000)
+    }
+
     @Test func persistsTorrentFileByInfoHash() async throws {
         let documents = try makeDocuments()
         defer { try? FileManager.default.removeItem(at: documents) }

@@ -4,6 +4,24 @@ Running implementation log. Update **before every commit** with a concise entry 
 
 ## Unreleased
 
+### 2026-11-24 — Used and available storage on the Torrents screen
+
+- `TorrentStore.usedStorageBytes()` sums the allocated size of every file under `downloads/` and
+  `torrents/` (allocated, so sparse partial downloads count only what is on disk); enumeration
+  and resource-value errors throw.
+- `TorrentStore.availableStorageBytes()` reads the downloads volume's free space:
+  `volumeAvailableCapacityForImportantUsage` on iOS/macOS (includes space the system can purge,
+  matching Settings) and `volumeAvailableCapacity` on tvOS, which lacks the important-usage key
+  and so can read lower than Settings. It throws when the value is missing.
+- `AvailableStorageText` (StupidClientUI) shows "<n> GB used · <n> GB available" as one
+  secondary footnote, refreshed every 10 s; either half reads "… unknown" if its query fails. The iOS and tvOS
+  library views pin it to the bottom with `safeAreaInset`, so it shows with and without torrents.
+  Downloads on tvOS live in Caches, which the system may purge when space runs low.
+
+Verification: iOS, tvOS and macOS builds green; `swift test` green (new: the store reports a
+positive value for a real volume, and used storage counts files in downloads and torrents); screenshots on iPhone and Apple TV simulators show the label;
+installed on the iPhone and the Apple TV.
+
 ### 2026-11-24 — Fix: search field crash when the iPhone app runs on a Mac
 
 - Activating `.searchable` inside the root `TabView` crashed the iPhone app running on an Apple
